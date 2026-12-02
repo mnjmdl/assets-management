@@ -409,7 +409,6 @@ module.exports = {
   apps: [
     ...factories.map((f) => {
       const apiEnv = loadEnv(path.resolve(__dirname, f.cwd, '.env'));
-      const port = Number(apiEnv.API_PORT || f.port);
       return {
         name: f.name,
         script: 'dist/main.js',
@@ -422,8 +421,9 @@ module.exports = {
           ...rootEnv,
           ...apiEnv,
           NODE_ENV: 'production',
-          API_PORT: port,
-          PORT: port,
+          COMPANY_CODE: f.code,
+          API_PORT: f.port,
+          PORT: f.port,
         },
       };
     }),

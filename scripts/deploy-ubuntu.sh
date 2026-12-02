@@ -141,17 +141,38 @@ ssh -p "${SERVER_PORT}" -t "${SERVER_USER}@${SERVER_IP}" bash -c "'
     fi
   done
 
-  # Set file ownership and permissions
+  # Set file ownership and permissions before editing restored .env files
   echo \"🔒 Setting permissions...\"
   sudo chown -R \$(whoami):\$(whoami) \"${TARGET_DIR}\"
   chmod +x \"${TARGET_DIR}\"/*.sh \"${TARGET_DIR}\"/api-*/*.sh \"${TARGET_DIR}\"/web/*.sh 2>/dev/null || true
 
-  # Reload all 4 application services with PM2
+  # Enforce correct factory ports in restored .env files so reboots never revert ports
+  set_env_key() {
+    local file=\"\$1\"
+    local key=\"\$2\"
+    local val=\"\$3\"
+    if [ -f \"\$file\" ]; then
+      if grep -qE \"^\${key}=\" \"\$file\"; then
+        sed -i \"s|^\${key}=.*|\${key}=\${val}|\" \"\$file\"
+      else
+        echo \"\${key}=\${val}\" >> \"\$file\"
+      fi
+    fi
+  }
+  set_env_key \"${TARGET_DIR}/api-abl/.env\" \"API_PORT\" \"${ABL_PORT}\"
+  set_env_key \"${TARGET_DIR}/api-abl/.env\" \"PORT\" \"${ABL_PORT}\"
+  set_env_key \"${TARGET_DIR}/api-cetbd/.env\" \"API_PORT\" \"${CETBD_PORT}\"
+  set_env_key \"${TARGET_DIR}/api-cetbd/.env\" \"PORT\" \"${CETBD_PORT}\"
+  set_env_key \"${TARGET_DIR}/api-cmbd/.env\" \"API_PORT\" \"${CMBD_PORT}\"
+  set_env_key \"${TARGET_DIR}/api-cmbd/.env\" \"PORT\" \"${CMBD_PORT}\"
+
+  # Reload all 4 application services with PM2 and force-save dump for server reboots
   echo \"🔄 Reloading PM2 services (Web + 3 Factory APIs)...\"
   cd \"${TARGET_DIR}\"
   if command -v pm2 >/dev/null 2>&1; then
-    pm2 startOrReload ecosystem.config.js --update-env
-    pm2 save 2>/dev/null || true
+    pm2 delete assets-api-abl assets-api-cetbd assets-api-cmbd assets-web 2>/dev/null || true
+    pm2 start ecosystem.config.js --update-env
+    pm2 save --force 2>/dev/null || pm2 save 2>/dev/null || true
     pm2 status
   else
     echo \"⚠️  PM2 not found on server. Run ${TARGET_DIR}/install.sh or start.sh manually.\"
