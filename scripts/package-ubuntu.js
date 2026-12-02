@@ -5,15 +5,76 @@ const { execSync } = require('child_process');
 const ROOT_DIR = path.resolve(__dirname, '..');
 const DEPLOY_DIR = path.join(ROOT_DIR, 'deploy-ubuntu');
 const DEPLOY_WEB_DIR = path.join(DEPLOY_DIR, 'web');
-const DEPLOY_API_DIR = path.join(DEPLOY_DIR, 'api');
 const DEPLOY_NGINX_DIR = path.join(DEPLOY_DIR, 'nginx');
 
-console.log('🚀 Starting Standalone Production Packaging for Ubuntu Linux...');
+// Helper to parse .env file into key-value object
+function parseEnvFile(filePath) {
+  const vars = {};
+  if (!fs.existsSync(filePath)) return vars;
+  const lines = fs.readFileSync(filePath, 'utf8').split(/\r?\n/);
+  for (const l of lines) {
+    const trimmed = l.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const i = trimmed.indexOf('=');
+    if (i !== -1) {
+      const k = trimmed.slice(0, i).trim();
+      let v = trimmed.slice(i + 1).trim();
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+        v = v.slice(1, -1);
+      }
+      vars[k] = v;
+    }
+  }
+  return vars;
+}
+
+function serializeEnv(vars) {
+  return Object.entries(vars)
+    .map(([k, v]) => {
+      const needsQuotes = /\s|;|#/.test(String(v));
+      return `${k}=${needsQuotes ? `"${String(v).replace(/"/g, '\\"')}"` : v}`;
+    })
+    .join('\n') + '\n';
+}
+
+const rootEnvVars = parseEnvFile(path.join(ROOT_DIR, '.env'));
+
+const FACTORIES = [
+  { id: 'abl', dirName: 'api-abl', envFile: '.env.abl', defaultPort: 3001, defaultCode: 'ABL', defaultName: 'Crystal / ABL Group' },
+  { id: 'cetbd', dirName: 'api-cetbd', envFile: '.env.cetbd', defaultPort: 3003, defaultCode: 'CETBD', defaultName: 'CETBD Enterprise' },
+  { id: 'cmbd', dirName: 'api-cmbd', envFile: '.env.cmbd', defaultPort: 3004, defaultCode: 'CMBD', defaultName: 'Crystal Martin Bangladesh' },
+].map((f) => {
+  const fVars = parseEnvFile(path.join(ROOT_DIR, f.envFile));
+  const merged = {
+    ...rootEnvVars,
+    ...fVars,
+    COMPANY_CODE: fVars.COMPANY_CODE || f.defaultCode,
+    COMPANY_NAME: fVars.COMPANY_NAME || f.defaultName,
+    API_PORT: String(fVars.API_PORT || f.defaultPort),
+    NODE_ENV: 'production',
+  };
+  merged.PORT = merged.API_PORT;
+  return {
+    ...f,
+    port: Number(merged.API_PORT),
+    envVars: merged,
+    dir: path.join(DEPLOY_DIR, f.dirName),
+  };
+});
+
+const DEPLOY_API_DIR = FACTORIES[0].dir;
+
+console.log('🚀 Starting Standalone Multi-Factory Production Packaging for Ubuntu Linux...');
 
 // 1. Clean deploy-ubuntu directory
 if (fs.existsSync(DEPLOY_DIR)) {
   console.log('🧹 Cleaning existing deploy-ubuntu/ directory...');
-  fs.rmSync(DEPLOY_DIR, { recursive: true, force: true });
+  try {
+    fs.rmSync(DEPLOY_DIR, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  } catch (err) {
+    // Fallback for external/exFAT drives on macOS where AppleDouble (._*) files can cause ENOTEMPTY
+    execSync(`dot_clean -m "${DEPLOY_DIR}" 2>/dev/null || true; rm -rf "${DEPLOY_DIR}"`, { stdio: 'inherit' });
+  }
 }
 fs.mkdirSync(DEPLOY_WEB_DIR, { recursive: true });
 fs.mkdirSync(DEPLOY_API_DIR, { recursive: true });
@@ -45,6 +106,16 @@ if (fs.existsSync(webPublicSrc)) {
 const webStaticSrc = path.join(ROOT_DIR, 'apps/web/.next/static');
 if (fs.existsSync(webStaticSrc)) {
   fs.cpSync(webStaticSrc, path.join(DEPLOY_WEB_DIR, '.next/static'), { recursive: true });
+}
+
+// Copy Web env (.env.local / .env) into deploy-ubuntu/web/.env
+const webEnvSrc = fs.existsSync(path.join(ROOT_DIR, 'apps/web/.env.local'))
+  ? path.join(ROOT_DIR, 'apps/web/.env.local')
+  : fs.existsSync(path.join(ROOT_DIR, 'apps/web/.env'))
+    ? path.join(ROOT_DIR, 'apps/web/.env')
+    : null;
+if (webEnvSrc) {
+  fs.copyFileSync(webEnvSrc, path.join(DEPLOY_WEB_DIR, '.env'));
 }
 
 // Add Linux bash runner for Web
@@ -168,27 +239,38 @@ for (const mod of apiDeps) {
   }
 }
 
-// Copy .env template to deploy-ubuntu/api/.env and deploy-ubuntu/.env
+// Copy root .env template to deploy-ubuntu/.env
 if (fs.existsSync(path.join(ROOT_DIR, '.env'))) {
-  fs.copyFileSync(path.join(ROOT_DIR, '.env'), path.join(DEPLOY_API_DIR, '.env'));
   fs.copyFileSync(path.join(ROOT_DIR, '.env'), path.join(DEPLOY_DIR, '.env'));
 } else if (fs.existsSync(path.join(ROOT_DIR, '.env.example'))) {
-  fs.copyFileSync(path.join(ROOT_DIR, '.env.example'), path.join(DEPLOY_API_DIR, '.env'));
   fs.copyFileSync(path.join(ROOT_DIR, '.env.example'), path.join(DEPLOY_DIR, '.env'));
 }
 
-// Add Linux bash runner for API
-const startApiSh = `#!/usr/bin/env bash
-# Start NestJS Backend API Server
-export API_PORT=3001
-export PORT=3001
+// Replicate base API bundle to each factory folder and write factory-specific .env + start-api.sh
+for (let i = 0; i < FACTORIES.length; i++) {
+  const f = FACTORIES[i];
+  if (i > 0) {
+    console.log(`📦 Cloning API bundle into deploy-ubuntu/${f.dirName}/ (Port ${f.port})...`);
+    fs.cpSync(DEPLOY_API_DIR, f.dir, { recursive: true });
+  } else {
+    console.log(`📦 Configured primary API bundle in deploy-ubuntu/${f.dirName}/ (Port ${f.port})...`);
+  }
+
+  fs.writeFileSync(path.join(f.dir, '.env'), serializeEnv(f.envVars));
+  fs.mkdirSync(path.join(f.dir, 'uploads', f.envVars.COMPANY_CODE.toLowerCase(), 'photos'), { recursive: true });
+  fs.mkdirSync(path.join(f.dir, 'uploads', f.envVars.COMPANY_CODE.toLowerCase(), 'documents'), { recursive: true });
+
+  const startApiSh = `#!/usr/bin/env bash
+# Start NestJS Backend API Server (${f.envVars.COMPANY_CODE})
+export COMPANY_CODE="${f.envVars.COMPANY_CODE}"
+export COMPANY_NAME="${f.envVars.COMPANY_NAME}"
+export API_PORT=${f.port}
+export PORT=${f.port}
 export NODE_ENV=production
 exec node dist/main.js
 `;
-fs.writeFileSync(path.join(DEPLOY_API_DIR, 'start-api.sh'), startApiSh, { mode: 0o755 });
-
-// Create uploads folder
-fs.mkdirSync(path.join(DEPLOY_API_DIR, 'uploads'), { recursive: true });
+  fs.writeFileSync(path.join(f.dir, 'start-api.sh'), startApiSh, { mode: 0o755 });
+}
 
 // 4. Add Nginx Configuration
 const nginxConf = `# =============================================================================
@@ -316,26 +398,35 @@ function loadEnv(filePath) {
 }
 
 const rootEnv = loadEnv(path.resolve(__dirname, '.env'));
-const apiEnv = loadEnv(path.resolve(__dirname, 'api/.env'));
-const mergedApiEnv = { ...rootEnv, ...apiEnv };
+
+const factories = [
+  { name: 'assets-api-abl', cwd: './api-abl', port: ${FACTORIES[0].port}, code: '${FACTORIES[0].envVars.COMPANY_CODE}' },
+  { name: 'assets-api-cetbd', cwd: './api-cetbd', port: ${FACTORIES[1].port}, code: '${FACTORIES[1].envVars.COMPANY_CODE}' },
+  { name: 'assets-api-cmbd', cwd: './api-cmbd', port: ${FACTORIES[2].port}, code: '${FACTORIES[2].envVars.COMPANY_CODE}' },
+];
 
 module.exports = {
   apps: [
-    {
-      name: 'assets-api',
-      script: 'dist/main.js',
-      cwd: './api',
-      instances: 1,
-      autorestart: true,
-      watch: false,
-      max_memory_restart: '1G',
-      env: {
-        ...mergedApiEnv,
-        NODE_ENV: 'production',
-        API_PORT: 3001,
-        PORT: 3001,
-      },
-    },
+    ...factories.map((f) => {
+      const apiEnv = loadEnv(path.resolve(__dirname, f.cwd, '.env'));
+      const port = Number(apiEnv.API_PORT || f.port);
+      return {
+        name: f.name,
+        script: 'dist/main.js',
+        cwd: f.cwd,
+        instances: 1,
+        autorestart: true,
+        watch: false,
+        max_memory_restart: '1G',
+        env: {
+          ...rootEnv,
+          ...apiEnv,
+          NODE_ENV: 'production',
+          API_PORT: port,
+          PORT: port,
+        },
+      };
+    }),
     {
       name: 'assets-web',
       script: 'server.js',
@@ -346,6 +437,7 @@ module.exports = {
       max_memory_restart: '1G',
       env: {
         ...rootEnv,
+        ...loadEnv(path.resolve(__dirname, 'web/.env')),
         NODE_ENV: 'production',
         PORT: 3000,
         HOSTNAME: '0.0.0.0',
@@ -358,17 +450,10 @@ fs.writeFileSync(path.join(DEPLOY_DIR, 'ecosystem.config.js'), ecosystemConf);
 
 // 6. Add Standalone Start and Stop Scripts
 const startAllSh = `#!/usr/bin/env bash
-# Start Crystal Martin Assets Services on Ubuntu
+# Start Crystal Martin Assets Services (Web + 3 Factory APIs) on Ubuntu
 
 DIR="$(cd "$(dirname "\${BASH_SOURCE[0]}")" && pwd)"
 cd "$DIR"
-
-# Sync environment config between root and api
-if [ -f "$DIR/.env" ]; then
-    cp -f "$DIR/.env" "$DIR/api/.env" 2>/dev/null || true
-elif [ -f "$DIR/api/.env" ]; then
-    cp -f "$DIR/api/.env" "$DIR/.env" 2>/dev/null || true
-fi
 
 mkdir -p logs
 
@@ -381,14 +466,22 @@ else
     echo "PM2 not found. Starting with background nohup..."
     
     # Kill previous instances if running
-    fuser -k 3001/tcp >/dev/null 2>&1 || true
+    fuser -k ${FACTORIES[0].port}/tcp >/dev/null 2>&1 || true
+    fuser -k ${FACTORIES[1].port}/tcp >/dev/null 2>&1 || true
+    fuser -k ${FACTORIES[2].port}/tcp >/dev/null 2>&1 || true
     fuser -k 3000/tcp >/dev/null 2>&1 || true
 
-    echo "Starting API on port 3001..."
-    (cd api && nohup node dist/main.js > ../logs/api.log 2>&1 &)
+    echo "Starting ABL API on port ${FACTORIES[0].port}..."
+    (cd api-abl && nohup ./start-api.sh > ../logs/api-abl.log 2>&1 &)
+
+    echo "Starting CETBD API on port ${FACTORIES[1].port}..."
+    (cd api-cetbd && nohup ./start-api.sh > ../logs/api-cetbd.log 2>&1 &)
+
+    echo "Starting CMBD API on port ${FACTORIES[2].port}..."
+    (cd api-cmbd && nohup ./start-api.sh > ../logs/api-cmbd.log 2>&1 &)
     
     echo "Starting Web on port 3000..."
-    (cd web && nohup node server.js > ../logs/web.log 2>&1 &)
+    (cd web && nohup ./start-web.sh > ../logs/web.log 2>&1 &)
 
     sleep 2
     echo "Services started in background."
@@ -407,8 +500,10 @@ if command -v pm2 >/dev/null 2>&1; then
     echo "Stopping PM2 services..."
     pm2 stop ecosystem.config.js
 else
-    echo "Stopping background processes on ports 3000 and 3001..."
-    fuser -k 3001/tcp >/dev/null 2>&1 || true
+    echo "Stopping background processes on ports 3000, ${FACTORIES[0].port}, ${FACTORIES[1].port}, ${FACTORIES[2].port}..."
+    fuser -k ${FACTORIES[0].port}/tcp >/dev/null 2>&1 || true
+    fuser -k ${FACTORIES[1].port}/tcp >/dev/null 2>&1 || true
+    fuser -k ${FACTORIES[2].port}/tcp >/dev/null 2>&1 || true
     fuser -k 3000/tcp >/dev/null 2>&1 || true
     echo "Services stopped."
 fi
@@ -465,12 +560,8 @@ sudo rm -f /etc/nginx/sites-enabled/default 2>/dev/null || true
 sudo nginx -t && sudo systemctl reload nginx
 echo -e "\${GREEN}✓ Nginx configured and reloaded on port 80.\${NC}"
 
-# 4. Sync Environment & Start services
-if [ -f "$DIR/.env" ]; then
-    cp -f "$DIR/.env" "$DIR/api/.env" 2>/dev/null || true
-elif [ -f "$DIR/api/.env" ]; then
-    cp -f "$DIR/api/.env" "$DIR/.env" 2>/dev/null || true
-fi
+# 4. Set permissions & Start services
+chmod +x "$DIR"/*.sh "$DIR"/api-*/*.sh "$DIR"/web/*.sh 2>/dev/null || true
 
 echo -e "\${YELLOW}Starting Application Services with PM2...\${NC}"
 pm2 startOrReload ecosystem.config.js --update-env

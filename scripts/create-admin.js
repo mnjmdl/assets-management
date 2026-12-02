@@ -61,13 +61,13 @@ function getArg(flag, shortFlag) {
 const email = (
   getArg('--email', '-e') ||
   process.env.ADMIN_EMAIL ||
-  'admin@assetmgmt.com'
+  'admin@crystal.com'
 ).toLowerCase().trim();
 
 const password = (
   getArg('--password', '-p') ||
   process.env.ADMIN_PASSWORD ||
-  'Password123!'
+  'Crystal@123'
 ).trim();
 
 const name = (
@@ -89,7 +89,7 @@ async function hashPassword(plainText) {
     if (typeof bcrypt.hash === 'function') {
       return await bcrypt.hash(plainText, 10);
     }
-  } catch {}
+  } catch { }
 
   // Scrypt fallback compatible with apps/api/src/common/utils/bcrypt.util.ts
   const salt = crypto.randomBytes(16).toString('hex');

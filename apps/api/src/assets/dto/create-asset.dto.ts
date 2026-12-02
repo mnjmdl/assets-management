@@ -17,6 +17,10 @@ export class CreateAssetDto {
   @ApiPropertyOptional() @IsOptional() @IsString()
   description?: string;
 
+  @ApiPropertyOptional({ description: 'Person In Charge (PIC)' })
+  @IsOptional() @IsString()
+  pic?: string;
+
   @ApiProperty() @IsString()
   categoryId: string;
 

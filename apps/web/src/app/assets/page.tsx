@@ -49,6 +49,7 @@ interface AssetRecord {
   name: string;
   assetCode: string;
   sapAssetCode: string;
+  pic?: string | null;
   status: string;
   category?: { id: string; name: string };
   location?: { id: string; name: string };
@@ -554,6 +555,7 @@ export default function AssetsPage() {
                   <TableHead className="min-w-[220px]">Asset Description</TableHead>
                   <TableHead className="w-36">Category</TableHead>
                   <TableHead className="w-44">Location</TableHead>
+                  <TableHead className="w-32">PIC</TableHead>
                   <TableHead className="w-32 text-right">Book Cost</TableHead>
                   <TableHead className="w-28 text-center">Status</TableHead>
                   <TableHead className="w-24 text-right">Actions</TableHead>
@@ -619,6 +621,13 @@ export default function AssetsPage() {
                           {asset.location?.name || 'Crystal ABL Manufacturing'}
                         </span>
                       </div>
+                    </TableCell>
+
+                    {/* PIC */}
+                    <TableCell className="py-2.5">
+                      <span className="truncate block text-xs text-foreground/80">
+                        {asset.pic || '—'}
+                      </span>
                     </TableCell>
 
                     {/* Book Cost */}

@@ -52,6 +52,7 @@ export default function EditAssetPage({ params }: { params: { id: string } }) {
     status: 'ACTIVE',
     condition: 'GOOD',
     description: '',
+    pic: '',
     model: '',
     manufacturer: '',
     serialNumber: '',
@@ -104,6 +105,7 @@ export default function EditAssetPage({ params }: { params: { id: string } }) {
           status: a.status || 'ACTIVE',
           condition: a.condition || 'GOOD',
           description: a.description || '',
+          pic: a.pic || '',
           model: a.model || '',
           manufacturer: a.manufacturer || '',
           serialNumber: a.serialNumber || '',
@@ -169,6 +171,7 @@ export default function EditAssetPage({ params }: { params: { id: string } }) {
         status: formData.status,
         condition: formData.condition || null,
         description: formData.description.trim() || null,
+        pic: formData.pic.trim() || null,
         model: formData.model.trim() || null,
         manufacturer: formData.manufacturer.trim() || null,
         serialNumber: formData.serialNumber.trim() || null,
@@ -463,6 +466,15 @@ export default function EditAssetPage({ params }: { params: { id: string } }) {
                         onChange={(e) => setFormData({ ...formData, color: e.target.value })}
                       />
                     </div>
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold text-foreground">Person In Charge (PIC)</label>
+                    <Input
+                      placeholder="e.g. John Doe / Line Supervisor"
+                      value={formData.pic}
+                      onChange={(e) => setFormData({ ...formData, pic: e.target.value })}
+                    />
                   </div>
 
                   <div className="space-y-1.5">

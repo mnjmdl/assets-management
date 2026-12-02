@@ -1,138 +1,185 @@
 #!/usr/bin/env bash
-# =============================================================================
-# Turnkey Ubuntu Deployment Script
-# Crystal Martin Assets Management & Auditing System (API + Web)
-# =============================================================================
-
 set -e
 
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m'
+# ==============================================================================
+# Assets Management — One-Command Multi-Factory Auto Deploy to Ubuntu Server
+# Deploys Web (3000) + 3 Factory APIs (api-abl, api-cetbd, api-cmbd)
+# ==============================================================================
+# Usage:
+#   npm run deploy:prod
+#   DEPLOY_SERVER_IP=192.168.65.50 DEPLOY_SERVER_USER=administrator npm run deploy:prod
+# ==============================================================================
 
-echo -e "${BLUE}====================================================${NC}"
-echo -e "${BLUE}   Crystal Martin Assets Management & Auditing System ${NC}"
-echo -e "${BLUE}              Ubuntu Production Deployment          ${NC}"
-echo -e "${BLUE}====================================================${NC}"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "${ROOT_DIR}"
 
-PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-cd "$PROJECT_DIR"
-
-echo -e "\n${YELLOW}Step 1: Checking System Dependencies...${NC}"
-
-# Check Node.js
-if ! command -v node >/dev/null 2>&1; then
-    echo -e "${RED}Node.js is not installed! Installing Node.js 20 LTS...${NC}"
-    sudo apt-get update
-    sudo apt-get install -y curl ca-certificates gnupg
-    curl -fsSL https://deb.nodesource.com/setup_20.x | sudo -E bash -
-    sudo apt-get install -y nodejs
-else
-    NODE_VERSION=$(node -v)
-    echo -e "${GREEN}✓ Node.js detected: ${NODE_VERSION}${NC}"
+# Read deploy config from .env if present
+if [ -f .env ]; then
+  set -a
+  eval "$(grep -E '^(DEPLOY_|SERVER_)' .env 2>/dev/null || true)"
+  set +a
 fi
 
-# Check Build Tools (required for native modules like bcrypt/sharp)
-if ! command -v gcc >/dev/null 2>&1 || ! command -v make >/dev/null 2>&1; then
-    echo -e "${YELLOW}Installing build-essential for native C++ modules...${NC}"
-    sudo apt-get update && sudo apt-get install -y build-essential python3
-fi
+SERVER_IP="${DEPLOY_SERVER_IP:-192.168.65.50}"
+SERVER_USER="${DEPLOY_SERVER_USER:-administrator}"
+SERVER_PORT="${DEPLOY_SERVER_PORT:-22}"
+TARGET_DIR="${DEPLOY_TARGET_DIR:-/var/www/assets-management}"
+WEB_PORT="${DEPLOY_WEB_PORT:-3000}"
+ARCHIVE_NAME="deploy-ubuntu.tar.gz"
 
-# Check PM2
-if ! command -v pm2 >/dev/null 2>&1; then
-    echo -e "${YELLOW}Installing PM2 Process Manager globally...${NC}"
-    sudo npm install -g pm2
-else
-    echo -e "${GREEN}✓ PM2 detected: $(pm2 -v)${NC}"
-fi
-
-# Check Nginx
-if ! command -v nginx >/dev/null 2>&1; then
-    echo -e "${YELLOW}Installing Nginx Web Server...${NC}"
-    sudo apt-get update && sudo apt-get install -y nginx
-else
-    echo -e "${GREEN}✓ Nginx detected: $(nginx -v 2>&1)${NC}"
-fi
-
-echo -e "\n${YELLOW}Step 2: Checking Environment Configuration...${NC}"
-if [ ! -f ".env" ]; then
-    if [ -f ".env.example" ]; then
-        echo -e "${YELLOW}Copying .env.example to .env...${NC}"
-        cp .env.example .env
-        echo -e "${RED}⚠️  IMPORTANT: Please edit .env with your actual DATABASE_URL and secrets!${NC}"
-    else
-        echo -e "${RED}Error: .env file missing! Create .env before starting production services.${NC}"
-        exit 1
+# Read factory API ports from .env.<factory> if available
+get_env_port() {
+  local file="$1"
+  local fallback="$2"
+  if [ -f "$file" ]; then
+    local val
+    val=$(grep -E '^API_PORT=' "$file" | head -n1 | cut -d'=' -f2 | tr -d '"'\''[:space:]')
+    if [ -n "$val" ]; then
+      echo "$val"
+      return
     fi
-else
-    echo -e "${GREEN}✓ .env configuration file exists.${NC}"
+  fi
+  echo "$fallback"
+}
+
+ABL_PORT=$(get_env_port ".env.abl" "3001")
+CETBD_PORT=$(get_env_port ".env.cetbd" "3003")
+CMBD_PORT=$(get_env_port ".env.cmbd" "3004")
+
+echo "======================================================================"
+echo "🚀 Assets Management — Multi-Factory Ubuntu Production Auto-Deploy"
+echo "======================================================================"
+echo "📍 Target Host : ${SERVER_USER}@${SERVER_IP}:${SERVER_PORT}"
+echo "📂 Target Path : ${TARGET_DIR}"
+echo "🧩 Services    : Web (:${WEB_PORT}), ABL (:${ABL_PORT}), CETBD (:${CETBD_PORT}), CMBD (:${CMBD_PORT})"
+echo "======================================================================"
+
+# If user is not pre-set in environment or .env, ask for it
+if [ -z "${SERVER_USER}" ]; then
+  read -r -p "Enter SSH username for ${SERVER_IP} [default: administrator]: " INPUT_USER
+  SERVER_USER="${INPUT_USER:-administrator}"
 fi
 
-echo -e "\n${YELLOW}Step 3: Installing Project Dependencies...${NC}"
-npm install
-
-echo -e "\n${YELLOW}Step 4: Generating Prisma Database Client...${NC}"
-npm run db:generate
-
-echo -e "\n${YELLOW}Step 5: Synchronizing Database Schema...${NC}"
-npm run db:push || echo -e "${YELLOW}Warning: db:push failed (database might be offline or using manual migrations). Continuing...${NC}"
-
-echo -e "\n${YELLOW}Step 6: Building Monorepo Packages (API + Web)...${NC}"
+# Step 1: Build & Package Standalone Multi-Factory Ubuntu Distribution
+echo ""
+echo "📦 Step 1/4: Building and packaging Web + 3 Factory APIs..."
 npm run build
+npm run package:ubuntu
 
-echo -e "\n${YELLOW}Step 7: Configuring Nginx Reverse Proxy...${NC}"
-NGINX_CONF_SRC="${PROJECT_DIR}/deploy/nginx/assets-management.conf"
-NGINX_AVAILABLE="/etc/nginx/sites-available/assets-management"
-NGINX_ENABLED="/etc/nginx/sites-enabled/assets-management"
-
-if [ -f "$NGINX_CONF_SRC" ]; then
-    echo -e "Deploying Nginx site config to ${NGINX_AVAILABLE}..."
-    sudo cp "$NGINX_CONF_SRC" "$NGINX_AVAILABLE"
-    
-    if [ ! -L "$NGINX_ENABLED" ]; then
-        sudo ln -s "$NGINX_AVAILABLE" "$NGINX_ENABLED"
-    fi
-
-    # Remove default Nginx welcome page if enabled to avoid conflict on port 80
-    if [ -L "/etc/nginx/sites-enabled/default" ]; then
-        echo -e "Disabling default Nginx welcome page..."
-        sudo rm -f /etc/nginx/sites-enabled/default
-    fi
-
-    echo -e "Testing Nginx configuration syntax..."
-    sudo nginx -t
-    echo -e "Reloading Nginx service..."
-    sudo systemctl reload nginx
-    echo -e "${GREEN}✓ Nginx successfully configured and reloaded.${NC}"
+if [ ! -f "${ARCHIVE_NAME}" ]; then
+  echo "❌ Error: Distribution archive ${ARCHIVE_NAME} was not generated."
+  exit 1
 fi
 
-echo -e "\n${YELLOW}Step 8: Starting / Reloading PM2 Application Services...${NC}"
-if pm2 describe assets-api >/dev/null 2>&1 || pm2 describe assets-web >/dev/null 2>&1; then
-    echo -e "Reloading active PM2 services with zero downtime..."
-    pm2 reload ecosystem.config.js --update-env
-else
-    echo -e "Starting PM2 services..."
-    pm2 start ecosystem.config.js
+ARCHIVE_SIZE=$(du -h "${ARCHIVE_NAME}" | cut -f1)
+echo "✓ Archive prepared: ${ARCHIVE_NAME} (${ARCHIVE_SIZE})"
+
+# Step 2: Upload Package to Server
+echo ""
+echo "📤 Step 2/4: Uploading package to ${SERVER_USER}@${SERVER_IP}:/tmp/..."
+scp -P "${SERVER_PORT}" "${ARCHIVE_NAME}" "${SERVER_USER}@${SERVER_IP}:/tmp/${ARCHIVE_NAME}"
+echo "✓ Upload complete"
+
+# Step 3: Remote Extraction & Service Reload
+echo ""
+echo "⚙️  Step 3/4: Updating files and reloading all 4 services on remote server..."
+ssh -p "${SERVER_PORT}" -t "${SERVER_USER}@${SERVER_IP}" bash -c "'
+  set -e
+  echo \"📂 Checking destination directory ${TARGET_DIR}...\"
+  sudo mkdir -p \"${TARGET_DIR}\"
+
+  # Backup production root .env and web/.env
+  if [ -f \"${TARGET_DIR}/.env\" ]; then
+    echo \"💾 Backing up production root .env...\"
+    sudo cp \"${TARGET_DIR}/.env\" /tmp/assets-mgmt-root.env.backup
+  fi
+  if [ -f \"${TARGET_DIR}/web/.env\" ]; then
+    echo \"💾 Backing up web/.env...\"
+    sudo cp \"${TARGET_DIR}/web/.env\" /tmp/assets-mgmt-web.env.backup
+  fi
+
+  # Backup .env and uploads/ for each of the 3 factory API folders
+  for F in api-abl api-cetbd api-cmbd; do
+    if [ -f \"${TARGET_DIR}/\${F}/.env\" ]; then
+      echo \"💾 Backing up \${F}/.env...\"
+      sudo cp \"${TARGET_DIR}/\${F}/.env\" \"/tmp/assets-mgmt-\${F}.env.backup\"
+    fi
+    if [ -d \"${TARGET_DIR}/\${F}/uploads\" ]; then
+      echo \"💾 Preserving \${F}/uploads/...\"
+      sudo rm -rf \"/tmp/assets-mgmt-\${F}-uploads.backup\"
+      sudo cp -a \"${TARGET_DIR}/\${F}/uploads\" \"/tmp/assets-mgmt-\${F}-uploads.backup\"
+    fi
+  done
+
+  echo \"📦 Extracting archive to ${TARGET_DIR}...\"
+  sudo tar --warning=no-unknown-keyword -xzf \"/tmp/${ARCHIVE_NAME}\" --strip-components=1 -C \"${TARGET_DIR}\"
+
+  # Restore production root .env and web/.env
+  if [ -f /tmp/assets-mgmt-root.env.backup ]; then
+    echo \"🔁 Restoring production root .env...\"
+    sudo cp /tmp/assets-mgmt-root.env.backup \"${TARGET_DIR}/.env\"
+    sudo rm -f /tmp/assets-mgmt-root.env.backup
+  fi
+  if [ -f /tmp/assets-mgmt-web.env.backup ]; then
+    echo \"🔁 Restoring web/.env...\"
+    sudo cp /tmp/assets-mgmt-web.env.backup \"${TARGET_DIR}/web/.env\"
+    sudo rm -f /tmp/assets-mgmt-web.env.backup
+  fi
+
+  # Restore .env and uploads/ for each factory API folder
+  for F in api-abl api-cetbd api-cmbd; do
+    if [ -f \"/tmp/assets-mgmt-\${F}.env.backup\" ]; then
+      echo \"🔁 Restoring \${F}/.env...\"
+      sudo cp \"/tmp/assets-mgmt-\${F}.env.backup\" \"${TARGET_DIR}/\${F}/.env\"
+      sudo rm -f \"/tmp/assets-mgmt-\${F}.env.backup\"
+    fi
+    if [ -d \"/tmp/assets-mgmt-\${F}-uploads.backup\" ]; then
+      echo \"🔁 Restoring \${F}/uploads/...\"
+      sudo mkdir -p \"${TARGET_DIR}/\${F}/uploads\"
+      sudo cp -a \"/tmp/assets-mgmt-\${F}-uploads.backup/.\" \"${TARGET_DIR}/\${F}/uploads/\"
+      sudo rm -rf \"/tmp/assets-mgmt-\${F}-uploads.backup\"
+    fi
+  done
+
+  # Set file ownership and permissions
+  echo \"🔒 Setting permissions...\"
+  sudo chown -R \$(whoami):\$(whoami) \"${TARGET_DIR}\"
+  chmod +x \"${TARGET_DIR}\"/*.sh \"${TARGET_DIR}\"/api-*/*.sh \"${TARGET_DIR}\"/web/*.sh 2>/dev/null || true
+
+  # Reload all 4 application services with PM2
+  echo \"🔄 Reloading PM2 services (Web + 3 Factory APIs)...\"
+  cd \"${TARGET_DIR}\"
+  if command -v pm2 >/dev/null 2>&1; then
+    pm2 startOrReload ecosystem.config.js --update-env
+    pm2 save 2>/dev/null || true
+    pm2 status
+  else
+    echo \"⚠️  PM2 not found on server. Run ${TARGET_DIR}/install.sh or start.sh manually.\"
+  fi
+
+  # Remove temp archive from server
+  rm -f \"/tmp/${ARCHIVE_NAME}\"
+'"
+
+# Step 4: Health Checks
+echo ""
+echo "🩺 Step 4/4: Performing health checks on ${SERVER_IP}..."
+sleep 3
+WEB_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "http://${SERVER_IP}:${WEB_PORT}" || true)
+ABL_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "http://${SERVER_IP}:${ABL_PORT}/api/v1/health" || true)
+CETBD_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "http://${SERVER_IP}:${CETBD_PORT}/api/v1/health" || true)
+CMBD_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 5 "http://${SERVER_IP}:${CMBD_PORT}/api/v1/health" || true)
+
+echo ""
+echo "======================================================================"
+echo "📊 Deployment Health Summary (${SERVER_IP}):"
+echo "🌐 Web Portal  (:${WEB_PORT})  -> HTTP ${WEB_CODE}"
+echo "🏭 ABL API     (:${ABL_PORT})  -> HTTP ${ABL_CODE}"
+echo "🏭 CETBD API   (:${CETBD_PORT})  -> HTTP ${CETBD_CODE}"
+echo "🏭 CMBD API    (:${CMBD_PORT})  -> HTTP ${CMBD_CODE}"
+echo "======================================================================"
+
+if [ "${WEB_CODE}" != "200" ] && [ "${WEB_CODE}" != "307" ] && [ "${WEB_CODE}" != "302" ]; then
+  echo "⚠️  Check PM2 logs if any service did not respond:"
+  echo "   ssh -p ${SERVER_PORT} ${SERVER_USER}@${SERVER_IP} 'pm2 logs --lines 30'"
 fi
-
-# Save PM2 process list to persist across reboots
-pm2 save
-
-echo -e "\n${GREEN}====================================================${NC}"
-echo -e "${GREEN}   ✓ Deployment Completed Successfully!           ${NC}"
-echo -e "${GREEN}====================================================${NC}"
-echo -e "Services running under PM2:"
-pm2 status
-
-echo -e "\nAccess URLs:"
-echo -e "• Web Portal:        http://localhost/ (or http://<your-server-ip>/)"
-echo -e "• REST API:          http://localhost/api/v1/ (or http://<your-server-ip>/api/v1/)"
-echo -e "• Swagger API Docs:  http://localhost/api/docs/"
-echo -e "\nUseful Commands:"
-echo -e "• Check status:      pm2 status"
-echo -e "• View logs:         pm2 logs"
-echo -e "• Restart all:       pm2 restart all"
-echo -e "• Monitor CPU/RAM:   pm2 monit"
-

@@ -17,10 +17,14 @@ async function bootstrap() {
   const config = app.get(ConfigService);
   const port = config.get<number>('API_PORT', 3001);
 
-  // Security - allow cross-origin images for mobile and web apps
+  // Security - allow cross-origin images and Swagger UI over HTTP/LAN without HSTS upgrade
   app.use(
     helmet({
       crossOriginResourcePolicy: { policy: 'cross-origin' },
+      crossOriginOpenerPolicy: false,
+      originAgentCluster: false,
+      contentSecurityPolicy: false,
+      hsts: false,
     }),
   );
   app.enableCors({

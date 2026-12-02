@@ -14,7 +14,15 @@ async function handler(req: NextRequest, { params }: { params: { path: string[] 
   const rawBaseUrl = cookieBackend || headerBackend || DEFAULT_BACKEND_URL;
   const baseUrl = normalizeApiUrl(rawBaseUrl);
 
-  const targetUrl = `${baseUrl}/${path}${searchParams ? `?${searchParams}` : ''}`;
+  const isDocsPath =
+    path === 'docs' ||
+    path.startsWith('docs/') ||
+    path === 'docs-json' ||
+    path === 'docs-yaml';
+
+  // Swagger docs are mounted at /api/docs (without /v1), whereas API routes use /api/v1
+  const effectiveBaseUrl = isDocsPath ? baseUrl.replace(/\/v1\/?$/, '') : baseUrl;
+  const targetUrl = `${effectiveBaseUrl}/${path}${searchParams ? `?${searchParams}` : ''}`;
 
   const headers = new Headers(req.headers);
   headers.delete('host');

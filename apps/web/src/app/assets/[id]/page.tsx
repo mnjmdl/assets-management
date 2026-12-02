@@ -43,6 +43,7 @@ interface AssetDetail {
   name: string;
   assetCode: string;
   sapAssetCode: string;
+  pic?: string;
   description?: string;
   status: string;
   category?: { id: string; name: string; code: string };
@@ -433,6 +434,10 @@ export default function AssetDetailPage({ params }: { params: { id: string } }) 
                 <span>{asset.manufacturer}</span>
               </div>
             )}
+            <div className="flex justify-between py-1.5 border-b">
+              <span className="text-muted-foreground">Person In Charge (PIC)</span>
+              <span className="font-medium">{asset.pic || '—'}</span>
+            </div>
             <div className="flex justify-between py-1.5">
               <span className="text-muted-foreground">Assigned Custody</span>
               <span className="font-medium">

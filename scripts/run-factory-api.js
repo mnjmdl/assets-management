@@ -41,7 +41,7 @@ const FACTORY_CONFIGS = {
   cmbd: {
     code: 'CMBD',
     name: 'Crystal Martin Bangladesh',
-    defaultPort: 3001,
+    defaultPort: 3004,
     envFile: '.env.cmbd',
     defaultDbUrl:
       process.env.DATABASE_URL_CMBD ||
@@ -51,7 +51,7 @@ const FACTORY_CONFIGS = {
   cetbd: {
     code: 'CETBD',
     name: 'CETBD Enterprise',
-    defaultPort: 3002,
+    defaultPort: 3003,
     envFile: '.env.cetbd',
     defaultDbUrl:
       process.env.DATABASE_URL_CETBD ||
@@ -61,7 +61,7 @@ const FACTORY_CONFIGS = {
   abl: {
     code: 'ABL',
     name: 'Crystal / ABL Group',
-    defaultPort: 3003,
+    defaultPort: 3001,
     envFile: '.env.abl',
     defaultDbUrl:
       process.env.DATABASE_URL_ABL ||

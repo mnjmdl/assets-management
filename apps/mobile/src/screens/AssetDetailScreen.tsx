@@ -287,6 +287,11 @@ export const AssetDetailScreen = () => {
           </View>
 
           <View style={styles.specRow}>
+            <Text style={styles.specLabel}>Person In Charge:</Text>
+            <Text style={styles.specValue}>{asset.pic || '—'}</Text>
+          </View>
+
+          <View style={styles.specRow}>
             <Text style={styles.specLabel}>Barcode / QR:</Text>
             <Text style={styles.specValue}>{asset.qrCode || asset.barcode || asset.assetCode}</Text>
           </View>

@@ -53,19 +53,19 @@ const FACTORIES = {
     code: 'CMBD',
     name: 'Crystal Martin Bangladesh',
     file: '.env.cmbd',
-    defaultEmail: 'admin@assetmgmt.com',
+    defaultEmail: 'admin@crystal.com',
   },
   cetbd: {
     code: 'CETBD',
     name: 'CETBD Enterprise',
     file: '.env.cetbd',
-    defaultEmail: 'admin@assetmgmt.com',
+    defaultEmail: 'admin@crystal.com',
   },
   abl: {
     code: 'ABL',
     name: 'Crystal / ABL Group',
     file: '.env.abl',
-    defaultEmail: 'admin@assetmgmt.com',
+    defaultEmail: 'admin@crystal.com',
   },
 };
 
@@ -100,7 +100,7 @@ async function hashPassword(plainText) {
     if (typeof bcrypt.hash === 'function') {
       return await bcrypt.hash(plainText, 10);
     }
-  } catch {}
+  } catch { }
 
   const salt = crypto.randomBytes(16).toString('hex');
   const derived = crypto.scryptSync(plainText, salt, 64).toString('hex');
@@ -110,7 +110,7 @@ async function hashPassword(plainText) {
 async function provisionFactory(key, config) {
   const baseEnv = parseEnv(path.resolve(rootDir, '.env'));
   const factoryEnv = parseEnv(path.resolve(rootDir, config.file));
-  
+
   // Factory-specific env strictly overrides base .env and existing process.env
   const targetDbUrl = factoryEnv.DATABASE_URL || baseEnv.DATABASE_URL || process.env.DATABASE_URL;
 
@@ -123,7 +123,7 @@ async function provisionFactory(key, config) {
   process.env.DATABASE_URL = targetDbUrl;
 
   const email = (customEmail || factoryEnv.ADMIN_EMAIL || baseEnv.ADMIN_EMAIL || config.defaultEmail).toLowerCase().trim();
-  const password = (customPassword || factoryEnv.ADMIN_PASSWORD || baseEnv.ADMIN_PASSWORD || 'Password123!').trim();
+  const password = (customPassword || factoryEnv.ADMIN_PASSWORD || baseEnv.ADMIN_PASSWORD || 'Crystal@123').trim();
   const name = (customName || factoryEnv.ADMIN_NAME || baseEnv.ADMIN_NAME || `${config.code} Administrator`).trim();
   const role = customRole;
 
@@ -203,8 +203,8 @@ async function main() {
 
   console.log('\n' + '='.repeat(64));
   console.log('🎉 Done! You can now log into the Web App or Mobile App with:');
-  console.log(`   Email:    ${customEmail || 'admin@assetmgmt.com'}`);
-  console.log(`   Password: ${customPassword || 'Password123!'}`);
+  console.log(`   Email:    ${customEmail || 'admin@crystal.com'}`);
+  console.log(`   Password: ${customPassword || 'Crystal@123'}`);
   console.log('='.repeat(64) + '\n');
 }
 

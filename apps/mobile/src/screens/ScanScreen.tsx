@@ -273,6 +273,10 @@ export const ScanScreen = () => {
                 </Text>
               </View>
               <View style={styles.detailRow}>
+                <Text style={styles.detailLabel}>Person In Charge:</Text>
+                <Text style={styles.detailValue}>{asset.pic || '—'}</Text>
+              </View>
+              <View style={styles.detailRow}>
                 <Text style={styles.detailLabel}>Condition:</Text>
                 <Text style={styles.detailValue}>{asset.condition || 'GOOD'}</Text>
               </View>

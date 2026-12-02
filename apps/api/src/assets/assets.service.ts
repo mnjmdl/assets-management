@@ -62,7 +62,7 @@ export class AssetsService {
     const {
       page = 1, limit = 20, search, sortBy = 'createdAt', sortOrder = 'desc',
       status, categoryId, locationId, departmentId, vendorId,
-      warrantyExpiryBefore, purchaseDateFrom, purchaseDateTo, sapAssetCode,
+      warrantyExpiryBefore, purchaseDateFrom, purchaseDateTo, sapAssetCode, pic,
     } = filter;
 
     const matchedLocationIds = locationId
@@ -72,6 +72,7 @@ export class AssetsService {
     const where: Prisma.AssetWhereInput = {
       isActive: true,
       ...(sapAssetCode && { sapAssetCode }),
+      ...(pic && { pic: { contains: pic } }),
       ...(search && {
         OR: [
           { name: { contains: search } },
@@ -79,6 +80,7 @@ export class AssetsService {
           { sapAssetCode: { contains: search } },
           { serialNumber: { contains: search } },
           { model: { contains: search } },
+          { pic: { contains: search } },
         ],
       }),
       ...(status && { status }),
@@ -126,7 +128,7 @@ export class AssetsService {
     const {
       search, sortBy = 'createdAt', sortOrder = 'desc',
       status, categoryId, locationId, departmentId, vendorId,
-      warrantyExpiryBefore, purchaseDateFrom, purchaseDateTo, sapAssetCode,
+      warrantyExpiryBefore, purchaseDateFrom, purchaseDateTo, sapAssetCode, pic,
     } = filter;
 
     const matchedLocationIds = locationId
@@ -136,6 +138,7 @@ export class AssetsService {
     const where: Prisma.AssetWhereInput = {
       isActive: true,
       ...(sapAssetCode && { sapAssetCode }),
+      ...(pic && { pic: { contains: pic } }),
       ...(search && {
         OR: [
           { name: { contains: search } },
@@ -143,6 +146,7 @@ export class AssetsService {
           { sapAssetCode: { contains: search } },
           { serialNumber: { contains: search } },
           { model: { contains: search } },
+          { pic: { contains: search } },
         ],
       }),
       ...(status && { status }),
@@ -199,6 +203,7 @@ export class AssetsService {
       { header: 'Book Cost (BDT)', key: 'purchaseCost', width: 18 },
       { header: 'Location Hierarchy', key: 'location', width: 30 },
       { header: 'Station Code', key: 'stationCode', width: 16 },
+      { header: 'PIC', key: 'pic', width: 20 },
       { header: 'Status', key: 'status', width: 14 },
       { header: 'Model / Serial', key: 'modelSerial', width: 22 },
     ];
@@ -239,6 +244,7 @@ export class AssetsService {
         purchaseCost: item.purchaseCost ? Number(item.purchaseCost) : 0,
         location: formatLocation(item.location),
         stationCode: item.location?.code || '—',
+        pic: item.pic || '—',
         status: item.status,
         modelSerial: [item.model, item.serialNumber].filter(Boolean).join(' / ') || '—',
       });
@@ -459,6 +465,7 @@ export class AssetsService {
         assetCode: true,
         sapAssetCode: true,
         name: true,
+        pic: true,
         model: true,
         serialNumber: true,
         qrCode: true,
@@ -492,6 +499,7 @@ export class AssetsService {
         assetCode: a.assetCode,
         sapAssetCode: a.sapAssetCode,
         name: a.name,
+        pic: a.pic,
         model: a.model,
         serialNumber: a.serialNumber,
         qrCode: a.qrCode,
@@ -518,6 +526,7 @@ export class AssetsService {
       ...(dto.name && { name: dto.name }),
       ...(dto.sapAssetCode && { sapAssetCode: dto.sapAssetCode }),
       ...(dto.description !== undefined && { description: dto.description || null }),
+      ...(dto.pic !== undefined && { pic: dto.pic || null }),
       ...(dto.status && { status: dto.status }),
       ...(dto.categoryId && { categoryId: dto.categoryId }),
       ...(dto.serialNumber !== undefined && { serialNumber: dto.serialNumber || null }),

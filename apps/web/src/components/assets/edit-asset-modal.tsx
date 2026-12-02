@@ -23,6 +23,7 @@ export interface EditableAssetData {
   assetCode: string;
   sapAssetCode: string;
   name: string;
+  pic?: string | null;
   description?: string | null;
   status: string;
   categoryId: string;
@@ -81,6 +82,7 @@ export function EditAssetModal({ asset, isOpen, onClose, onSuccess }: EditAssetM
     status: 'ACTIVE',
     condition: 'GOOD',
     description: '',
+    pic: '',
     model: '',
     manufacturer: '',
     serialNumber: '',
@@ -136,6 +138,7 @@ export function EditAssetModal({ asset, isOpen, onClose, onSuccess }: EditAssetM
       status: asset.status || 'ACTIVE',
       condition: asset.condition || 'GOOD',
       description: asset.description || '',
+      pic: asset.pic || '',
       model: asset.model || '',
       manufacturer: asset.manufacturer || '',
       serialNumber: asset.serialNumber || '',
@@ -190,6 +193,7 @@ export function EditAssetModal({ asset, isOpen, onClose, onSuccess }: EditAssetM
         status: formData.status,
         condition: formData.condition || null,
         description: formData.description.trim() || null,
+        pic: formData.pic.trim() || null,
         model: formData.model.trim() || null,
         manufacturer: formData.manufacturer.trim() || null,
         serialNumber: formData.serialNumber.trim() || null,
@@ -453,6 +457,15 @@ export function EditAssetModal({ asset, isOpen, onClose, onSuccess }: EditAssetM
                     onChange={(e) => setFormData({ ...formData, color: e.target.value })}
                   />
                 </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label className="text-xs font-semibold text-foreground">Person In Charge (PIC)</label>
+                <Input
+                  placeholder="e.g. John Doe / Line Supervisor"
+                  value={formData.pic}
+                  onChange={(e) => setFormData({ ...formData, pic: e.target.value })}
+                />
               </div>
 
               <div className="space-y-1.5">

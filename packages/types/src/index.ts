@@ -193,6 +193,7 @@ export interface AssetListItem {
   assetCode: string;
   sapAssetCode: string;
   name: string;
+  pic?: string;
   status: AssetStatus;
   categoryId: string;
   categoryName: string;

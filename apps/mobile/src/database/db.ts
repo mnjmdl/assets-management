@@ -7,6 +7,7 @@ export interface CachedAsset {
   assetCode: string;
   sapAssetCode: string | null;
   name: string;
+  pic: string | null;
   model: string | null;
   serialNumber: string | null;
   qrCode: string | null;
@@ -61,6 +62,7 @@ export async function getDatabase(): Promise<SQLiteDatabase> {
       assetCode TEXT NOT NULL,
       sapAssetCode TEXT,
       name TEXT NOT NULL,
+      pic TEXT,
       model TEXT,
       serialNumber TEXT,
       qrCode TEXT,
@@ -197,6 +199,12 @@ export async function getDatabase(): Promise<SQLiteDatabase> {
     if (!existingSessionCols.has('companyCode')) {
       await db.execAsync('ALTER TABLE session_audit_items ADD COLUMN companyCode TEXT;');
     }
+
+    const assetsTableInfo = await db.getAllAsync<{ name: string }>('PRAGMA table_info(assets);');
+    const existingAssetCols = new Set(assetsTableInfo.map((col) => col.name));
+    if (!existingAssetCols.has('pic')) {
+      await db.execAsync('ALTER TABLE assets ADD COLUMN pic TEXT;');
+    }
   } catch (migErr) {
     console.warn('[db] Migration error for offline tables:', migErr);
   }
@@ -292,10 +300,11 @@ export async function searchCachedAssets(
        OR name LIKE ?
        OR model LIKE ?
        OR serialNumber LIKE ?
+       OR pic LIKE ?
     LIMIT ?;
   `;
 
-  return await db.getAllAsync<CachedAsset>(query, [pattern, pattern, pattern, pattern, pattern, limit]);
+  return await db.getAllAsync<CachedAsset>(query, [pattern, pattern, pattern, pattern, pattern, pattern, limit]);
 }
 
 export async function getAssetCount(): Promise<number> {
@@ -336,9 +345,10 @@ export async function getCachedAssetsPaginated(options: {
       name LIKE ? OR
       model LIKE ? OR
       serialNumber LIKE ? OR
-      locationName LIKE ?
+      locationName LIKE ? OR
+      pic LIKE ?
     )`);
-    params.push(pattern, pattern, pattern, pattern, pattern, pattern);
+    params.push(pattern, pattern, pattern, pattern, pattern, pattern, pattern);
   }
 
   const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';

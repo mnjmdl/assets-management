@@ -27,12 +27,13 @@ export function middleware(request: NextRequest) {
     request.cookies.get('accessToken')?.value ||
     (authHeader && authHeader.startsWith('Bearer ') ? authHeader.slice(7) : null);
 
-  // 3. Allow public auth & health check endpoints
+  // 3. Allow public auth, health check, and Swagger docs endpoints
   if (
     pathname.startsWith('/api/auth/login') ||
     pathname.startsWith('/api/auth/register') ||
     pathname.startsWith('/api/auth/refresh') ||
-    pathname.startsWith('/api/health')
+    pathname.startsWith('/api/health') ||
+    pathname.startsWith('/api/docs')
   ) {
     return NextResponse.next();
   }

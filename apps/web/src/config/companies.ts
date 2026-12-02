@@ -14,7 +14,7 @@ export const COMPANY_API_PRESETS: CompanyApiPreset[] = [
     url:
       process.env.NEXT_PUBLIC_CMBD_API_URL ||
       process.env.NEXT_PUBLIC_API_URL ||
-      'http://192.168.65.50:3001/api/v1',
+      'http://192.168.65.50:3004/api/v1',
     description: 'CMBD Factory Production Server',
   },
   {
@@ -32,7 +32,7 @@ export const COMPANY_API_PRESETS: CompanyApiPreset[] = [
     code: 'ABL',
     url:
       process.env.NEXT_PUBLIC_ABL_API_URL ||
-      'http://192.168.45.51:3004/api/v1',
+      'http://192.168.65.50:3001/api/v1',
     description: 'ABL Factory Operations Server',
   },
 ];

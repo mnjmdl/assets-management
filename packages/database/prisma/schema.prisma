@@ -174,6 +174,9 @@ model Asset {
   description  String?
   status       String  @default("DRAFT") // AssetStatus enum in @repo/types
 
+  // PIC
+  pic String?
+
   // Classification
   categoryId String
   category   AssetCategory @relation(fields: [categoryId], references: [id], onDelete: NoAction, onUpdate: NoAction)

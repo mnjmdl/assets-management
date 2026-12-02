@@ -27,6 +27,7 @@ export default function NewAssetPage() {
     serialNumber: '',
     model: '',
     manufacturer: '',
+    pic: '',
     company: 'CMBD',
     unit: 'CMBD-U01',
     block: 'BLOCK-C',
@@ -286,15 +287,25 @@ export default function NewAssetPage() {
                 </div>
               </div>
 
-              {/* Financial Detail */}
-              <div className="space-y-1">
-                <label className="text-xs font-semibold text-foreground">Purchase Cost ($ USD)</label>
-                <Input
-                  type="number"
-                  placeholder="e.g. 145000"
-                  value={formData.purchaseCost}
-                  onChange={(e) => setFormData({ ...formData, purchaseCost: e.target.value })}
-                />
+              {/* Financial Detail & PIC */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Person In Charge (PIC)</label>
+                  <Input
+                    placeholder="e.g. John Doe / Line Supervisor"
+                    value={formData.pic}
+                    onChange={(e) => setFormData({ ...formData, pic: e.target.value })}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-semibold text-foreground">Purchase Cost ($ USD)</label>
+                  <Input
+                    type="number"
+                    placeholder="e.g. 145000"
+                    value={formData.purchaseCost}
+                    onChange={(e) => setFormData({ ...formData, purchaseCost: e.target.value })}
+                  />
+                </div>
               </div>
 
               {/* Submit Button */}

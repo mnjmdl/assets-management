@@ -109,6 +109,7 @@ export const CreateAssetSchema = z.object({
   name: z.string().min(2, 'Asset name is required').max(200),
   sapAssetCode: z.string().min(1, 'SAP asset code is required'),
   description: z.string().optional(),
+  pic: z.string().optional(),
   categoryId: z.string().cuid('Invalid category'),
   serialNumber: z.string().optional(),
   model: z.string().optional(),

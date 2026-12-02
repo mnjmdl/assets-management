@@ -98,15 +98,16 @@ export async function runFullSync(onProgress?: ProgressCallback): Promise<{
         for (const item of chunk) {
           await db.runAsync(
             `INSERT INTO assets (
-              id, assetCode, sapAssetCode, name, model, serialNumber,
+              id, assetCode, sapAssetCode, name, pic, model, serialNumber,
               qrCode, barcode, status, condition, locationId, locationName,
               categoryId, categoryName, updatedAt, cachedAt
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?);`,
             [
               item.id,
               item.assetCode,
               item.sapAssetCode || null,
               item.name,
+              item.pic || null,
               item.model || null,
               item.serialNumber || null,
               item.qrCode || null,

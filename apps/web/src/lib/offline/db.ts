@@ -10,6 +10,7 @@ export interface OfflineAsset {
   id: string;
   assetCode: string;
   name: string;
+  pic?: string;
   serialNumber?: string;
   sapAssetCode?: string;
   qrCode?: string;

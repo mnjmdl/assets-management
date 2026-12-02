@@ -12,6 +12,7 @@
     "package:standalone": "node scripts/package-standalone.js",
     "package:ubuntu": "node scripts/package-ubuntu.js",
     "package:iis": "npm run build && node scripts/package-standalone.js",
+    "deploy:prod": "bash scripts/deploy-ubuntu.sh",
     "start": "turbo run start --filter=@repo/api --filter=@repo/web",
     "start:api": "npm run start --workspace=@repo/api",
     "api:cmbd": "node scripts/run-factory-api.js cmbd",

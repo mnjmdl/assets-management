@@ -21,4 +21,5 @@ export class AssetFilterDto {
   @IsOptional() @IsDateString() purchaseDateFrom?: string;
   @IsOptional() @IsDateString() purchaseDateTo?: string;
   @IsOptional() @IsString() sapAssetCode?: string;
+  @IsOptional() @IsString() pic?: string;
 }
