@@ -81,6 +81,16 @@ export class AssetsController {
     res.end(buffer);
   }
 
+  @Get('import-template')
+  @ApiOperation({ summary: 'Download blank Excel (.xlsx) template for bulk asset import' })
+  async downloadImportTemplate(@Res() res: any) {
+    const buffer = await this.assetsService.generateImportTemplate();
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="Assets-Import-Template.xlsx"');
+    res.setHeader('Content-Length', buffer.length);
+    res.end(buffer);
+  }
+
   @Get('scan/:code')
   @ApiOperation({ summary: 'Find asset by QR code or asset code (for audit scanning)' })
   findByCode(@Param('code') code: string) {

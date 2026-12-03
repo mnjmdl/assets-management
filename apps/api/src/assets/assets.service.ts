@@ -668,6 +668,70 @@ export class AssetsService {
     return { assetCode: asset.assetCode, qrDataUrl };
   }
 
+  // ── Generate Blank Excel Import Template ────────────────────────────────────
+  async generateImportTemplate(): Promise<Buffer> {
+    const workbook = new ExcelJS.Workbook();
+    workbook.creator = 'Assets Management System';
+    workbook.created = new Date();
+
+    const sheet = workbook.addWorksheet('Assets Import', {
+      views: [{ state: 'frozen', ySplit: 1 }],
+      pageSetup: { orientation: 'landscape', paperSize: 9 },
+    });
+
+    sheet.columns = [
+      { header: 'SL No.', key: 'sl', width: 10 },
+      { header: 'Asset Class', key: 'assetClass', width: 16 },
+      { header: 'Category', key: 'category', width: 26 },
+      { header: 'Asset No (SAP)', key: 'sapAssetCode', width: 20 },
+      { header: 'Tagging ID', key: 'assetCode', width: 22 },
+      { header: 'Asset Description', key: 'name', width: 38 },
+      { header: 'Capitalized Date', key: 'purchaseDate', width: 18 },
+      { header: 'Book Cost (BDT)', key: 'purchaseCost', width: 20 },
+      { header: 'PIC', key: 'pic', width: 22 },
+    ];
+
+    const headerRow = sheet.getRow(1);
+    headerRow.height = 28;
+    headerRow.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    headerRow.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF1E40AF' },
+    };
+    headerRow.alignment = { vertical: 'middle', horizontal: 'center' };
+
+    // Instructions sheet so users know column rules without polluting Sheet 1
+    const guide = workbook.addWorksheet('Instructions');
+    guide.columns = [
+      { header: 'Column', key: 'col', width: 22 },
+      { header: 'Required', key: 'req', width: 12 },
+      { header: 'Format / Notes', key: 'notes', width: 65 },
+    ];
+    const guideHeader = guide.getRow(1);
+    guideHeader.height = 24;
+    guideHeader.font = { name: 'Arial', size: 10, bold: true, color: { argb: 'FFFFFFFF' } };
+    guideHeader.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF0F172A' },
+    };
+    guide.addRows([
+      { col: 'SL No.', req: 'Optional', notes: 'Sequential row number (e.g. 1, 2, 3)' },
+      { col: 'Asset Class', req: 'Optional', notes: 'ERP Asset Class code (e.g. 2000, 3100)' },
+      { col: 'Category', req: 'Optional', notes: 'Category name; new categories are auto-created if missing' },
+      { col: 'Asset No (SAP)', req: 'Required', notes: 'Unique SAP Asset Number (duplicates in DB are skipped)' },
+      { col: 'Tagging ID', req: 'Optional', notes: 'Physical tag code; auto-generated as AST-<SAP> if left blank' },
+      { col: 'Asset Description', req: 'Required', notes: 'Equipment / asset name or description' },
+      { col: 'Capitalized Date', req: 'Optional', notes: 'Date in YYYY-MM-DD format (e.g. 2025-06-15)' },
+      { col: 'Book Cost (BDT)', req: 'Optional', notes: 'Numeric acquisition cost (e.g. 145000)' },
+      { col: 'PIC', req: 'Optional', notes: 'Person In Charge (e.g. John Doe / Line Supervisor)' },
+    ]);
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer);
+  }
+
   // ── Preview Excel File (Pre-flight comparison before insertion) ─────────────
   async previewExcel(fileBuffer: Buffer, userId?: string) {
     const workbook = new ExcelJS.Workbook();
@@ -691,6 +755,7 @@ export class AssetsService {
     let descCol = 6;
     let capDateCol = 7;
     let costCol = 8;
+    let picCol: number | null = null;
 
     for (let r = 1; r <= Math.min(10, sheet.rowCount); r++) {
       const row = sheet.getRow(r);
@@ -717,6 +782,9 @@ export class AssetsService {
           foundMarkers++;
         } else if (text.includes('cost') || text.includes('bdt')) {
           costCol = colNumber;
+          foundMarkers++;
+        } else if (text === 'pic' || text.includes('person in charge')) {
+          picCol = colNumber;
           foundMarkers++;
         }
       });
@@ -790,6 +858,7 @@ export class AssetsService {
       category: string;
       purchaseDate: string | null;
       purchaseCost: number | null;
+      pic?: string | null;
     }> = [];
 
     let existingCount = 0;
@@ -856,6 +925,10 @@ export class AssetsService {
         if (!isNaN(num)) purchaseCostNum = num;
       }
 
+      // PIC (Person In Charge)
+      const rawPic = picCol ? row.getCell(picCol).value : null;
+      const pic = rawPic ? String(rawPic).trim() : null;
+
       newAssets.push({
         rowNumber,
         sapAssetCode,
@@ -864,6 +937,7 @@ export class AssetsService {
         category,
         purchaseDate: purchaseDateStr,
         purchaseCost: purchaseCostNum,
+        pic,
       });
     });
 
@@ -947,6 +1021,7 @@ export class AssetsService {
     let descCol = 6;
     let capDateCol = 7;
     let costCol = 8;
+    let picCol: number | null = null;
 
     for (let r = 1; r <= Math.min(10, sheet.rowCount); r++) {
       const row = sheet.getRow(r);
@@ -973,6 +1048,9 @@ export class AssetsService {
           foundMarkers++;
         } else if (text.includes('cost') || text.includes('bdt')) {
           costCol = colNumber;
+          foundMarkers++;
+        } else if (text === 'pic' || text.includes('person in charge')) {
+          picCol = colNumber;
           foundMarkers++;
         }
       });
@@ -1160,11 +1238,16 @@ export class AssetsService {
         }
       }
 
+      // Resolve PIC (Person In Charge)
+      const rawPic = picCol ? row.getCell(picCol).value : null;
+      const pic = rawPic ? String(rawPic).trim() || null : null;
+
       assetsToInsert.push({
         assetCode,
         sapAssetCode,
         name,
         description,
+        pic,
         status: 'ACTIVE',
         categoryId,
         locationId: rootCompany.id,

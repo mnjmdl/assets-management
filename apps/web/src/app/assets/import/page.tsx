@@ -20,6 +20,7 @@ import {
   X,
   Info,
   Loader2,
+  Download,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
@@ -34,6 +35,7 @@ interface NewAssetPreviewItem {
   category: string;
   purchaseDate: string | null;
   purchaseCost: number | null;
+  pic?: string | null;
 }
 
 interface PreviewData {
@@ -66,6 +68,7 @@ export default function ImportAssetsPage() {
   const [isDragging, setIsDragging] = useState(false);
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isInserting, setIsInserting] = useState(false);
+  const [isDownloadingTemplate, setIsDownloadingTemplate] = useState(false);
   const [previewData, setPreviewData] = useState<PreviewData | null>(null);
   const [summary, setSummary] = useState<ImportSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -197,6 +200,31 @@ export default function ImportAssetsPage() {
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
+  const handleDownloadTemplate = async () => {
+    setIsDownloadingTemplate(true);
+    setError(null);
+    try {
+      const response = await fetch('/api/assets/import-template');
+      if (!response.ok) {
+        const json = await response.json().catch(() => null);
+        throw new Error(json?.message || `Failed to download template (${response.status})`);
+      }
+      const blob = await response.blob();
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'Assets-Import-Template.xlsx';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    } catch (err: any) {
+      setError(err?.message || 'Could not download Excel template.');
+    } finally {
+      setIsDownloadingTemplate(false);
+    }
+  };
+
   const formatFileSize = (bytes: number) => {
     if (bytes < 1024) return bytes + ' B';
     else if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
@@ -213,7 +241,8 @@ export default function ImportAssetsPage() {
         a.sapAssetCode.toLowerCase().includes(q) ||
         a.assetCode.toLowerCase().includes(q) ||
         a.name.toLowerCase().includes(q) ||
-        a.category.toLowerCase().includes(q),
+        a.category.toLowerCase().includes(q) ||
+        (a.pic && a.pic.toLowerCase().includes(q)),
     );
   }, [previewData, searchQuery]);
 
@@ -234,16 +263,34 @@ export default function ImportAssetsPage() {
           <ChevronLeft className="w-3.5 h-3.5" />
           <span>Back to Assets Inventory</span>
         </Link>
-        <div className="flex items-center gap-2.5">
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center">
-            <FileSpreadsheet className="w-5 h-5" />
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-lg bg-emerald-500/10 text-emerald-600 flex items-center justify-center shrink-0">
+              <FileSpreadsheet className="w-5 h-5" />
+            </div>
+            <div>
+              <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Bulk Excel Asset Importer</h1>
+              <p className="text-xs sm:text-sm text-muted-foreground">
+                Pre-flight database comparison: only brand new assets are queued for insertion upon confirmation.
+              </p>
+            </div>
           </div>
-          <div>
-            <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Bulk Excel Asset Importer</h1>
-            <p className="text-xs sm:text-sm text-muted-foreground">
-              Pre-flight database comparison: only brand new assets are queued for insertion upon confirmation.
-            </p>
-          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadTemplate}
+            disabled={isDownloadingTemplate}
+            className="gap-2 shrink-0 self-start sm:self-auto"
+          >
+            {isDownloadingTemplate ? (
+              <Loader2 className="w-4 h-4 animate-spin" />
+            ) : (
+              <Download className="w-4 h-4 text-emerald-600" />
+            )}
+            <span>Download Blank Template (.xlsx)</span>
+          </Button>
         </div>
       </div>
 
@@ -489,6 +536,7 @@ export default function ImportAssetsPage() {
                         <th className="py-2.5 px-3">Asset / Tag Code</th>
                         <th className="py-2.5 px-3">Name / Description</th>
                         <th className="py-2.5 px-3">Category</th>
+                        <th className="py-2.5 px-3">PIC</th>
                         <th className="py-2.5 px-3 text-right">Cost (BDT'K)</th>
                       </tr>
                     </thead>
@@ -511,6 +559,9 @@ export default function ImportAssetsPage() {
                             <Badge variant="outline" className="text-[10px] py-0 px-1 font-medium">
                               {asset.category}
                             </Badge>
+                          </td>
+                          <td className="py-2 px-3 font-sans text-muted-foreground">
+                            {asset.pic || '—'}
                           </td>
                           <td className="py-2 px-3 text-right text-muted-foreground">
                             {asset.purchaseCost !== null ? asset.purchaseCost.toLocaleString() : '—'}
